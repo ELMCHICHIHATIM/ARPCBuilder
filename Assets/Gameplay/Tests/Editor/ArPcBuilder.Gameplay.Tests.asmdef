@@ -1,0 +1,7 @@
+{
+    "name": "ArPcBuilder.Gameplay.Tests",
+    "rootNamespace": "ArPcBuilder.Gameplay.Tests",
+    "references": ["ArPcBuilder.Gameplay"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}

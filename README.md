@@ -1,4 +1,4 @@
-﻿# AR PC Builder
+# AR PC Builder
 
 Three-person university project for learning PC assembly in augmented reality.
 
@@ -13,16 +13,17 @@ Keep ContentPackages in the project folder. The package manifest references its 
 ## Test in the Editor
 1. Select DefaultSimulationEnvironment in Window > XR > AR Foundation > XR Environment.
 2. Enter Play mode and open the Game tab.
-3. Select the cube option and click a detected horizontal surface.
+3. Click a detected horizontal surface to place the PC case.
 4. Confirm one PC case appears and further placement clicks create no additional cases.
-5. Open the three-dot menu and choose Remove All Objects.
+5. Use the assembly HUD's Reset button or choose Remove All Objects in the three-dot menu.
 6. Close the menu and place the case again.
 
 ## Current status
 - Placeholder PC case prefab with its origin at the base.
-- Placement, one-case limit, and reset tested in Unity XR Simulation.
+- The AR team tested placement, the one-case limit, and reset in the XR Simulation baseline.
 - Physical Android testing is pending.
-- Assembly gameplay and final 3D models are pending.
+- RAM, GPU and M.2 SSD gameplay is wired into the AR scene. See [gameplay setup and test instructions](GAMEPLAY_INTEGRATION.md).
+- XR Simulation verification for the gameplay changes and final 3D models are pending.
 
 ## Team workflow
 - Mobile AR owner maintains the ARPCBuilder scene and integrates contributions.

@@ -1,0 +1,10 @@
+{
+    "name": "ArPcBuilder.Gameplay",
+    "rootNamespace": "ArPcBuilder.Gameplay",
+    "references": [
+        "Unity.XR.Interaction.Toolkit",
+        "Unity.XR.Interaction.Toolkit.Samples.StarterAssets",
+        "Unity.XR.Interaction.Toolkit.Samples.ARStarterAssets",
+        "UnityEngine.UI"
+    ]
+}

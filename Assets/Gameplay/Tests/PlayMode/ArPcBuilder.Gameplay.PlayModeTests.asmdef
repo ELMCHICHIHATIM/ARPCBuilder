@@ -1,0 +1,11 @@
+{
+    "name": "ArPcBuilder.Gameplay.PlayModeTests",
+    "rootNamespace": "ArPcBuilder.Gameplay.Tests",
+    "references": [
+        "ArPcBuilder.Gameplay",
+        "UnityEngine.UI",
+        "Unity.XR.Interaction.Toolkit",
+        "Unity.XR.Interaction.Toolkit.Samples.ARStarterAssets"
+    ],
+    "optionalUnityReferences": ["TestAssemblies"]
+}
