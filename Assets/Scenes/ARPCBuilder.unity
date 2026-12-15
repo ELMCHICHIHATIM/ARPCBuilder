@@ -1299,6 +1299,7 @@ GameObject:
   - component: {fileID: 425410340}
   - component: {fileID: 425410339}
   - component: {fileID: 425410338}
+  - component: {fileID: 831600000007}
   m_Layer: 5
   m_Name: Delete Button
   m_TagString: Untagged
@@ -1306,6 +1307,18 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 0
+--- !u!225 &831600000007
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 425410336}
+  m_Enabled: 1
+  m_Alpha: 0
+  m_Interactable: 0
+  m_BlocksRaycasts: 0
+  m_IgnoreParentGroups: 0
 --- !u!224 &425410337
 RectTransform:
   m_ObjectHideFlags: 0
@@ -3967,6 +3980,7 @@ GameObject:
   - component: {fileID: 1059051471}
   - component: {fileID: 1059051470}
   - component: {fileID: 1059051469}
+  - component: {fileID: 831600000008}
   m_Layer: 5
   m_Name: Create Button
   m_TagString: Untagged
@@ -3974,6 +3988,18 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 0
+--- !u!225 &831600000008
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1059051467}
+  m_Enabled: 1
+  m_Alpha: 0
+  m_Interactable: 0
+  m_BlocksRaycasts: 0
+  m_IgnoreParentGroups: 0
 --- !u!224 &1059051468
 RectTransform:
   m_ObjectHideFlags: 0

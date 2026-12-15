@@ -1,6 +1,6 @@
 # AR PC Builder gameplay integration
 
-Open `Assets/Scenes/ARPCBuilder.unity` in Unity **6000.6.11f1**. This is also the enabled build scene. Gameplay runs under the existing AR Mobile Template and uses the scene's screen-space XR ray, UI canvas and event system.
+Open `Assets/Scenes/ARPCBuilder.unity` in Unity **6000.6.11f1**. This is the enabled build scene on [feature/gameplay](https://github.com/ELMCHICHIHATIM/ARPCBuilder/tree/feature/gameplay). Gameplay runs under the existing AR Mobile Template and uses the scene's screen-space XR ray, UI canvas and event system.
 
 | Component | Selection ID | Installation slot ID | Placeholder color |
 |---|---|---|---|
@@ -25,7 +25,7 @@ Open `Assets/Scenes/ARPCBuilder.unity` in Unity **6000.6.11f1**. This is also th
 2. The trigger's **Object Spawn Triggered** event calls `ArAssemblyController.PlaceCase` with the hit position and plane normal. The trigger still requires a horizontal upward-facing AR plane. The controller uses `ObjectSpawner.TrySpawnObject` and captures the instance via `objectSpawned`. It disables the trigger after successful spawning and ignores a second placement request while the case exists.
 3. Enable **Block Interactions With Screen Space UI** on the scene's screen-space XR ray. The inherited `ARInteractorSpawnTrigger` also checks for UI before placing a case.
 4. **Remove Objects Button** still calls `ARTemplateMenuManager.ClearAllObjects` and re-enables the spawn trigger. Its final callback, `ClearAssembly`, removes visual references and subscriptions and resets the session and HUD. Both the template menu and gameplay Reset button use this path.
-5. **UI / Assembly HUD** references the controller. It uses the canvas's Graphic Raycaster and the scene's XR UI input module.
+5. **UI / Assembly HUD** references the controller and the template **Greeting Prompt**. The card is hidden during the greeting. The HUD is the first child in the UI canvas so later template controls draw above it. It uses the canvas's Graphic Raycaster and the scene's XR UI input module. **Coaching UI** passes pointer input through. The generic **Create Button** and **Delete Button** are hidden and cannot intercept input or remove gameplay slots.
 
 ## Case prefab and final models
 
@@ -36,10 +36,10 @@ Open `Assets/Scenes/ARPCBuilder.unity` in Unity **6000.6.11f1**. This is also th
 
 ## Verification
 
-1. Select **DefaultSimulationEnvironment** under **Window > XR > AR Foundation > XR Environment**. Open the AR scene and enter Play Mode. Follow the template coaching prompts, scan a horizontal surface, then place the case within the middle of the view.
+1. Select **DefaultSimulationEnvironment** under **Window > XR > AR Foundation > XR Environment**. Open the AR scene and enter Play Mode. Click **Continue**. For desktop mouse input in the Game view, enable **Window > Analysis > Input Debugger > Options > Simulate Touch Input From Mouse or Pen**. In the Game view, hold the right mouse button and look down at the floor. Wait for a dotted horizontal patch, then left-click it above the HUD to place the case. Turn toward the case to bring the three colored slots into view.
 2. Check that the HUD shows `0/3` and its part buttons are disabled before placement. After placement, tap a slot without selecting a component and check the feedback. Confirm a tap elsewhere on a plane creates no second case.
 3. Select RAM and tap the green DIMM slot. Select GPU, first tap the empty amber M.2 slot to check the wrong-slot message, then tap the occupied green slot to check the occupied-slot message. Tap the blue PCIe slot to install the GPU. Finish with M.2 SSD in the amber slot. Confirm that each correct install shows one part and increments the count, and that completion appears at `3/3`.
 4. Reset from the HUD during a partial assembly and from **Remove All Objects** after completion. Place a fresh case each time and inspect the Hierarchy for a single case, exactly one visual per installed part and visuals parented to their model anchors. Check that pressing a HUD control above a slot never installs a part.
 5. In **Window > General > Test Runner**, run the Edit Mode `GameplaySessionTests` and Play Mode `AssemblySceneTests`. The Play Mode test invokes the scene's placement event, buttons and XR select event directly. Use XR Simulation for the physical-style pointer path, plane detection, UI occlusion and layout checks.
 
-The 12 rule cases passed in a standalone run using the C# SDK and NUnit framework bundled with the installed Unity version. An offline compile used installed Unity engine, uGUI and NUnit assemblies with stand-ins for XR and Test Runner signatures. The scene and prefab references passed static checks. Unity exited during Licensing Client initialization, so Unity compilation, Test Runner execution and XR Simulation still require verification. An ADB device scan returned no connected devices. Physical Android testing and final models are pending.
+Unity 6000.6.11f1 compiled the project. Unity Test Runner passed 12 Edit Mode cases and one Play Mode scene test covering three placement/reset cycles. Desktop XR Simulation verified the welcome flow, tracked-plane placement, the one-case limit, real HUD and slot input, wrong and occupied slot feedback, visible installation of all three placeholders, 3/3 completion, reset and a fresh assembly. An Android device was unavailable over ADB, so physical-device testing remains pending. The 3D teammate owns the final assets and anchor alignment. The AR teammate owns device tracking verification and the Android build.

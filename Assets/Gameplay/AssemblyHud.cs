@@ -100,6 +100,7 @@ namespace ArPcBuilder.Gameplay
                 GameplayOutcome.WrongSlot => $"Wrong slot. {component} goes in {SlotName(result.ExpectedSlotId)}.",
                 GameplayOutcome.AlreadyInstalled => $"{component} is already installed.",
                 GameplayOutcome.SlotOccupied => "That slot is already occupied.",
+                GameplayOutcome.NothingSelected when assembly.IsComplete => "Reset to build again.",
                 GameplayOutcome.NothingSelected => "Choose a component first.",
                 GameplayOutcome.UnknownComponent => "Unknown component.",
                 GameplayOutcome.CaseRequired => "Place the PC case first.",

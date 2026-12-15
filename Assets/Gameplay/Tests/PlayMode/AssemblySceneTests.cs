@@ -30,6 +30,15 @@ namespace ArPcBuilder.Gameplay.Tests
             yield return null;
             Assert.That(tray.gameObject.activeInHierarchy, Is.True);
 
+            var ui = GameObject.Find("UI").transform;
+            foreach (var templateButton in new[] { "Create Button", "Delete Button" })
+            {
+                var group = ui.Find(templateButton).GetComponent<CanvasGroup>();
+                Assert.That(group.alpha, Is.Zero);
+                Assert.That(group.interactable, Is.False);
+                Assert.That(group.blocksRaycasts, Is.False);
+            }
+
             var ram = tray.Find(GameplaySession.Ram).GetComponent<Button>();
             var gpu = tray.Find(GameplaySession.Gpu).GetComponent<Button>();
             var ssd = tray.Find(GameplaySession.Ssd).GetComponent<Button>();
