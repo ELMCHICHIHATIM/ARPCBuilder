@@ -21,6 +21,15 @@ namespace ArPcBuilder.Gameplay.Tests
             var assembly = Object.FindAnyObjectByType<ArAssemblyController>();
             Assert.That(assembly, Is.Not.Null);
             var tray = Object.FindAnyObjectByType<AssemblyHud>().transform.Find("Assembly controls");
+            var greeting = GameObject.Find("Greeting Prompt");
+            Assert.That(greeting, Is.Not.Null);
+            var coaching = GameObject.Find("Coaching UI").GetComponent<CanvasGroup>();
+            Assert.That(coaching.blocksRaycasts, Is.False);
+            Assert.That(tray.gameObject.activeInHierarchy, Is.False);
+            greeting.SetActive(false);
+            yield return null;
+            Assert.That(tray.gameObject.activeInHierarchy, Is.True);
+
             var ram = tray.Find(GameplaySession.Ram).GetComponent<Button>();
             var gpu = tray.Find(GameplaySession.Gpu).GetComponent<Button>();
             var ssd = tray.Find(GameplaySession.Ssd).GetComponent<Button>();

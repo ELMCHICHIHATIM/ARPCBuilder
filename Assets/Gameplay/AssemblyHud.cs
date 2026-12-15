@@ -7,6 +7,7 @@ namespace ArPcBuilder.Gameplay
     public sealed class AssemblyHud : MonoBehaviour
     {
         [SerializeField] private ArAssemblyController assembly;
+        [SerializeField] private GameObject greetingPrompt;
 
         private static readonly string[] Components =
             { GameplaySession.Ram, GameplaySession.Gpu, GameplaySession.Ssd };
@@ -24,12 +25,13 @@ namespace ArPcBuilder.Gameplay
         private Text selection;
         private Text feedback;
         private Font font;
+        private RectTransform card;
 
         private void Awake()
         {
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            var card = MakeRect("Assembly controls", transform, new Vector2(0.12f, 0),
+            card = MakeRect("Assembly controls", transform, new Vector2(0.12f, 0),
                 new Vector2(0.88f, 0), new Vector2(0, 18), new Vector2(0, 140));
             var background = card.gameObject.AddComponent<Image>();
             background.color = new Color(0.07f, 0.10f, 0.15f, 0.94f);
@@ -55,6 +57,16 @@ namespace ArPcBuilder.Gameplay
             resetButton = MakeButton("Reset assembly", "Reset", card, 0.745f, 0.96f,
                 new Color(0.7f, 0.76f, 0.84f), out _);
             resetButton.onClick.AddListener(assembly.ResetExperience);
+            UpdateVisibility();
+        }
+
+        private void LateUpdate() => UpdateVisibility();
+
+        private void UpdateVisibility()
+        {
+            var visible = greetingPrompt == null || !greetingPrompt.activeInHierarchy;
+            if (card.gameObject.activeSelf != visible)
+                card.gameObject.SetActive(visible);
         }
 
         private void OnEnable()
