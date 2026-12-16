@@ -25,6 +25,7 @@ namespace ArPcBuilder.Gameplay
         public string SelectedComponent => session.SelectedComponent;
         public int Progress => session.Progress;
         public int TotalComponents => session.TotalComponents;
+        public LessonStage Stage => session.Stage;
         public bool IsComplete => session.IsComplete;
         public event Action<GameplayResult> Changed;
         public event Action CaseChanged;
@@ -92,6 +93,9 @@ namespace ArPcBuilder.Gameplay
             return PublishUnavailable(SelectedComponent, slotId);
         }
 
+        public GameplayResult PowerAction() => isActiveAndEnabled && CanAssemble
+            ? session.PowerAction() : PublishUnavailable(null);
+
         public void ResetExperience() => removeObjectsButton.onClick.Invoke();
 
         public void ClearAssembly()
@@ -147,8 +151,34 @@ namespace ArPcBuilder.Gameplay
 
         private void OnSessionChanged(GameplayResult result)
         {
-            if (result.Outcome == GameplayOutcome.Installed)
-                slots[result.SlotId].ShowInstalledModel();
+            switch (result.Outcome)
+            {
+                case GameplayOutcome.Installed:
+                case GameplayOutcome.RamReseated:
+                    slots[result.SlotId].ShowInstalledModel();
+                    break;
+                case GameplayOutcome.DiagnosisCorrect:
+                    slots[GameplaySession.DimmSlot].ShowLooseMemory();
+                    break;
+                case GameplayOutcome.RamRemoved:
+                    slots[result.SlotId].ClearInstalledModel();
+                    break;
+            }
+
+            // The selected slot stays bright. Keep the other two visible for retries.
+            var target = session.Stage == LessonStage.ReinsertRam
+                ? GameplaySession.DimmSlot : session.SelectedComponent switch
+                {
+                    GameplaySession.Ram => GameplaySession.DimmSlot,
+                    GameplaySession.Gpu => GameplaySession.PcieSlot,
+                    GameplaySession.Ssd => GameplaySession.M2Slot,
+                    _ => null
+                };
+            foreach (var pair in slots)
+            {
+                pair.Value.SetFocus(target == null, pair.Key == target);
+                pair.Value.SetDiagnosticLight(session.Stage);
+            }
 
             Changed?.Invoke(result);
         }

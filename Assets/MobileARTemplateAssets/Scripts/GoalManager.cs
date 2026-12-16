@@ -172,6 +172,8 @@ namespace UnityEngine.XR.Templates.AR
             set => m_MenuManager = value;
         }
 
+        [SerializeField] bool m_PlacementOnly;
+
         const int k_NumberOfSurfacesTappedToCompleteGoal = 1;
 
         Queue<Goal> m_OnboardingGoals;
@@ -195,7 +197,8 @@ namespace UnityEngine.XR.Templates.AR
 
         void CompleteGoal()
         {
-            if (m_CurrentGoal.CurrentGoal == OnboardingGoals.TapSurface)
+            if (m_CurrentGoal.CurrentGoal == OnboardingGoals.TapSurface ||
+                (m_PlacementOnly && m_CurrentGoal.CurrentGoal == OnboardingGoals.FindSurfaces))
                 m_ObjectSpawner.objectSpawned -= OnObjectSpawned;
 
             m_CurrentGoal.Completed = true;
@@ -220,6 +223,8 @@ namespace UnityEngine.XR.Templates.AR
         {
             if (m_CurrentGoal.CurrentGoal == OnboardingGoals.FindSurfaces)
             {
+                if (m_PlacementOnly)
+                    m_ObjectSpawner.objectSpawned += OnObjectSpawned;
                 m_CurrentCoroutine = StartCoroutine(WaitUntilNextCard(5f));
             }
             else if (m_CurrentGoal.CurrentGoal == OnboardingGoals.Hints)
@@ -247,7 +252,7 @@ namespace UnityEngine.XR.Templates.AR
         {
             yield return new WaitForSeconds(seconds);
 
-            if (!Pointer.current.press.wasPressedThisFrame)
+            if (Pointer.current == null || !Pointer.current.press.wasPressedThisFrame)
             {
                 m_CurrentCoroutine = null;
                 CompleteGoal();
@@ -264,6 +269,13 @@ namespace UnityEngine.XR.Templates.AR
 
         void OnObjectSpawned(GameObject spawnedObject)
         {
+            // A quick placement can arrive before the scan prompt times out.
+            if (m_PlacementOnly && m_CurrentGoal.CurrentGoal == OnboardingGoals.FindSurfaces)
+            {
+                if (m_CurrentCoroutine != null)
+                    StopCoroutine(m_CurrentCoroutine);
+                CompleteGoal();
+            }
             m_SurfacesTapped++;
             if (m_CurrentGoal.CurrentGoal == OnboardingGoals.TapSurface && m_SurfacesTapped >= k_NumberOfSurfacesTappedToCompleteGoal)
             {
@@ -297,9 +309,12 @@ namespace UnityEngine.XR.Templates.AR
             var rotateHintsGoal = new Goal(OnboardingGoals.Hints);
 
             m_OnboardingGoals.Enqueue(tapSurfaceGoal);
-            m_OnboardingGoals.Enqueue(translateHintsGoal);
-            m_OnboardingGoals.Enqueue(scaleHintsGoal);
-            m_OnboardingGoals.Enqueue(rotateHintsGoal);
+            if (!m_PlacementOnly)
+            {
+                m_OnboardingGoals.Enqueue(translateHintsGoal);
+                m_OnboardingGoals.Enqueue(scaleHintsGoal);
+                m_OnboardingGoals.Enqueue(rotateHintsGoal);
+            }
 
             m_CurrentGoal = m_OnboardingGoals.Dequeue();
             m_AllGoalsFinished = false;

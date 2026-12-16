@@ -120,5 +120,73 @@ namespace ArPcBuilder.Gameplay.Tests
                 (GameplayOutcome.Reset, 0)
             }));
         }
+
+        private static GameplaySession CompleteAssembly()
+        {
+            var s = new GameplaySession();
+            s.SelectComponent(GameplaySession.Ssd);
+            s.InstallComponent(GameplaySession.M2Slot);
+            s.SelectComponent(GameplaySession.Gpu);
+            s.InstallComponent(GameplaySession.PcieSlot);
+            s.SelectComponent(GameplaySession.Ram);
+            s.InstallComponent(GameplaySession.DimmSlot);
+            Assert.That(s.Stage, Is.EqualTo(LessonStage.Ready));
+            return s;
+        }
+
+        [TestCase(GameplaySession.Gpu)]
+        [TestCase(GameplaySession.Ssd)]
+        public void FaultRequiresDiagnosisAndDisconnectedPower(string wrongAnswer)
+        {
+            var s = CompleteAssembly();
+            Assert.That(s.PowerAction().Outcome, Is.EqualTo(GameplayOutcome.StartupFault));
+            Assert.That(s.SelectComponent(wrongAnswer).Outcome, Is.EqualTo(GameplayOutcome.WrongDiagnosis));
+            Assert.That(s.Stage, Is.EqualTo(LessonStage.Diagnose));
+            Assert.That(s.PowerAction().Outcome, Is.EqualTo(GameplayOutcome.StepRequired));
+            Assert.That(s.SelectComponent(GameplaySession.Ram).Outcome, Is.EqualTo(GameplayOutcome.DiagnosisCorrect));
+            Assert.That(s.InstallComponent(GameplaySession.DimmSlot).Outcome, Is.EqualTo(GameplayOutcome.StepRequired));
+            Assert.That(s.IsComplete, Is.True);
+            Assert.That(s.PowerAction().Outcome, Is.EqualTo(GameplayOutcome.PowerDisconnected));
+            Assert.That(s.InstallComponent(GameplaySession.PcieSlot).Outcome, Is.EqualTo(GameplayOutcome.WrongSlot));
+            Assert.That(s.Stage, Is.EqualTo(LessonStage.RemoveRam));
+            Assert.That(s.InstallComponent(GameplaySession.DimmSlot).Outcome, Is.EqualTo(GameplayOutcome.RamRemoved));
+            Assert.That(s.IsInstalled(GameplaySession.Ram), Is.False);
+            Assert.That(s.IsInstalled(GameplaySession.Gpu) && s.IsInstalled(GameplaySession.Ssd), Is.True);
+            Assert.That(s.PowerAction().Outcome, Is.EqualTo(GameplayOutcome.StepRequired));
+            Assert.That(s.SelectComponent(GameplaySession.Ram).Outcome, Is.EqualTo(GameplayOutcome.StepRequired));
+            Assert.That(s.InstallComponent(GameplaySession.M2Slot).Outcome, Is.EqualTo(GameplayOutcome.WrongSlot));
+            Assert.That(s.Progress, Is.EqualTo(2));
+            Assert.That(s.InstallComponent(GameplaySession.DimmSlot).Outcome, Is.EqualTo(GameplayOutcome.RamReseated));
+            Assert.That(s.IsComplete, Is.True);
+            Assert.That(s.Stage, Is.EqualTo(LessonStage.Retest));
+            Assert.That(s.PowerAction().Outcome, Is.EqualTo(GameplayOutcome.StartupPassed));
+            Assert.That(s.PowerAction().Outcome, Is.EqualTo(GameplayOutcome.StepRequired));
+            Assert.That(s.Stage, Is.EqualTo(LessonStage.Passed));
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        [TestCase(5)]
+        [TestCase(6)]
+        public void ResetFromEveryRepairStepStartsAFreshLesson(int steps)
+        {
+            var s = CompleteAssembly();
+            if (steps >= 1) s.PowerAction();
+            if (steps >= 2) s.SelectComponent(GameplaySession.Ram);
+            if (steps >= 3) s.PowerAction();
+            if (steps >= 4) s.InstallComponent(GameplaySession.DimmSlot);
+            if (steps >= 5) s.InstallComponent(GameplaySession.DimmSlot);
+            if (steps >= 6) s.PowerAction();
+            s.ResetSession();
+            Assert.That(s.Stage, Is.EqualTo(LessonStage.Assemble));
+            Assert.That(s.PowerAction().Outcome, Is.EqualTo(GameplayOutcome.StepRequired));
+            Assert.That(s.Progress, Is.Zero);
+            Assert.That(s.SelectedComponent, Is.Null);
+            s.SelectComponent(GameplaySession.Ram);
+            Assert.That(s.InstallComponent(GameplaySession.DimmSlot).Outcome, Is.EqualTo(GameplayOutcome.Installed));
+        }
     }
 }

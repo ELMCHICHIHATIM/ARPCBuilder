@@ -1,45 +1,56 @@
-# AR PC Builder gameplay integration
+# Integration and test guide
 
-Open `Assets/Scenes/ARPCBuilder.unity` in Unity **6000.6.11f1**. This is the enabled build scene on [feature/gameplay](https://github.com/ELMCHICHIHATIM/ARPCBuilder/tree/feature/gameplay). Gameplay runs under the existing AR Mobile Template and uses the scene's screen-space XR ray, UI canvas and event system.
+## What changed
 
-| Component | Selection ID | Installation slot ID | Placeholder color |
-|---|---|---|---|
-| RAM | `ram` | `slot_dimm` | Green |
-| GPU | `gpu` | `slot_pcie_x16` | Blue |
-| M.2 SSD | `ssd_m2` | `slot_m2` | Amber |
+The active scene uses **PC_Case_Real**. The front faces the player at placement and the case stays open. The enclosure has a 34 by 40 cm footprint before trim. Its floor is 6 mm above the desk on feet. The board origin is 20 mm above the desk and 60 mm toward the rear. The PSU is in a separate front bay. Its rear edge is at +83 mm on Z, leaving 21 mm from the motherboard edge at +62 mm. Front cooling and side vents are visual details. The six new meshes add 17,492 triangles across the assembled model.
 
-## Scripts and public APIs
+Use the prefab's **Case_Enclosure** and **AR_PC_Builder** siblings as the layout reference. The six decorative enclosure colliders are disabled to preserve screen-ray access. The old shell, duplicate chips and original loose visuals remain disabled. The original FBX and legacy PC_Case prefab remain available.
 
-| Script | Responsibility and contract |
-|---|---|
-| `GameplaySession.cs` | Applies the prototype's component-to-slot rules. `SelectComponent(string)` and `InstallComponent(string)` return a `GameplayResult`. `ResetSession()` clears state. `Changed(GameplayResult)` fires after each action. Read `SelectedComponent`, `Progress`, `TotalComponents`, `IsComplete` and `IsInstalled(string)` for current state. |
-| `ArAssemblyController.cs` | Adapts the session to the AR scene. `PlaceCase(Vector3, Vector3)` delegates to the existing spawner. `SelectComponent(string)` and `InstallComponent(string)` require a placed case and return a `GameplayResult`. `ResetExperience()` invokes the scene's Remove Objects Button. `ClearAssembly()` is the gameplay callback on that button. `Changed(GameplayResult)` reflects session outcomes and placement gating. `CaseChanged()` signals placement or removal. Read `CurrentCase`, `CanAssemble`, `SelectedComponent`, `Progress`, `TotalComponents`, `IsComplete` and `IsInstalled(string)`. |
-| `InstallationSlot.cs` | Defines `SlotId`, `ModelAnchor` and `InstalledVisual`. Its `Tapped(InstallationSlot)` event wraps the XR Simple Interactable's `selectEntered` event. It uses the slot collider, creates the component visual once and keeps the collider available for occupied-slot feedback. |
-| `AssemblyHud.cs` | Builds RAM, GPU, M.2 SSD and Reset buttons under the existing screen-space canvas. Displays the selection, feedback, installed count and completion. Installed components are disabled in the HUD. |
+## Wiring and rules
 
-`GameplayResult` carries `Outcome`, `ComponentId`, `SlotId` and `ExpectedSlotId` when applicable. Outcomes include `Selected`, `Installed`, `WrongSlot`, `AlreadyInstalled`, `SlotOccupied`, `NothingSelected`, `UnknownComponent`, `CaseRequired` and `Reset`. A successful final install sets `IsComplete` before the `Installed` event is raised. Selection clears on a successful install. A wrong or occupied slot keeps it active for retry.
+- **Object Spawner** uses prefab index 0 and spawns as children. The trigger requires a horizontal upward plane. Its event calls `ArAssemblyController.PlaceCase`. The first successful placement disables the trigger. Failed attempts allow retry.
+- **Assembly HUD** references the controller and greeting. The screen-space ray blocks interaction through the UI. The control panel accounts for the phone's safe area. The template's placement-only flag applies in the assembly scene. The options menu's lesson hint uses `AssemblyHud.ShowHint`.
+- **Reset** and **Build again** invoke the template Remove Objects button. Its events remove spawned children, re-enable the trigger and clear the controller's session. The controller also recovers when a case is destroyed externally.
+- One **InstallationSlot** per row below uses a BoxCollider and an XR Simple Interactable. Runtime instances snap into Model anchor with local position zero and identity rotation. Part colliders are disabled. The slot remains tappable after fitting. Only the scripted slot participates in gameplay, even if a mesh has the same name.
 
-## Scene and Inspector wiring
+| Component ID | Slot ID | Parent | Prefab |
+| --- | --- | --- | --- |
+| ram | slot_dimm | RAM_Snap_Target | RAM_Part |
+| gpu | slot_pcie_x16 | GPU_Snap_Target | GPU_Part |
+| ssd_m2 | slot_m2 | M2_Snap_Target | SSD_Part |
 
-1. **Object Spawner** holds `ObjectSpawner`, `ARInteractorSpawnTrigger` and `ArAssemblyController`. In the controller, keep **Case Prefab Index** at the index of `PC_Case.prefab` (currently 0). Assign **Remove Objects Button** to the existing menu button. Leave **Spawn As Children** enabled so the template reset can destroy spawned cases.
-2. The trigger's **Object Spawn Triggered** event calls `ArAssemblyController.PlaceCase` with the hit position and plane normal. The trigger still requires a horizontal upward-facing AR plane. The controller uses `ObjectSpawner.TrySpawnObject` and captures the instance via `objectSpawned`. It disables the trigger after successful spawning and ignores a second placement request while the case exists.
-3. Enable **Block Interactions With Screen Space UI** on the scene's screen-space XR ray. The inherited `ARInteractorSpawnTrigger` also checks for UI before placing a case.
-4. **Remove Objects Button** still calls `ARTemplateMenuManager.ClearAllObjects` and re-enables the spawn trigger. Its final callback, `ClearAssembly`, removes visual references and subscriptions and resets the session and HUD. Both the template menu and gameplay Reset button use this path.
-5. **UI / Assembly HUD** references the controller and the template **Greeting Prompt**. The card is hidden during the greeting. The HUD is the first child in the UI canvas so later template controls draw above it. It uses the canvas's Graphic Raycaster and the scene's XR UI input module. **Coaching UI** passes pointer input through. The generic **Create Button** and **Delete Button** are hidden and cannot intercept input or remove gameplay slots.
+`GameplaySession.IsComplete` means three parts are fitted. `Stage == LessonStage.Passed` means the startup retest passed. Wrong and occupied targets keep the selection during assembly. A correct diagnosis exposes the tilted module. The DRAM indicator is red during the fault, off after simulated disconnection, and green after success.
 
-## Case prefab and final models
+## Acceptance checklist
 
-- Keep the case root at its base and retain one active `InstallationSlot` for each ID in the table. Each slot needs a tap-sized `BoxCollider` and its own child **Model anchor**. The script adds an **XR Simple Interactable** at runtime if the slot does not already have one.
-- The current case is a solid template placeholder. The three colored pads are mounted on its camera-facing +Z side. The case material uses the tracked template ObjectMaterial asset.
-- Put the final markers and colliders on the relevant motherboard positions. Assign a visual-only component prefab to **Model Prefab** for each slot. Its instance is parented to the anchor with local position zero and local rotation identity, using the prefab's authored scale. Adjust the anchor transform for placement and orientation, and adjust the model prefab scale if required. Component visual colliders are disabled so the slot remains tappable.
-- An empty **Model Prefab** uses a colored cube sized by **Placeholder Size**. **Marker** provides the empty-slot renderer and the placeholder material. Use a tintable material with a Base Color or Color property for the placeholder.
+1. In **Window > General > Test Runner**, run the **GameplaySessionTests** Edit Mode suite (21 cases). Run **AssemblySceneTests** in Play Mode (one test with three placement/reset cycles). Record results from this revision. The scene test invokes events directly.
+2. For desktop input select **DefaultSimulationEnvironment** under **Window > XR > AR Foundation > XR Environment**. Enable **Window > Analysis > Input Debugger > Options > Simulate Touch Input From Mouse or Pen**. In Game view choose Continue, look toward the floor with the right mouse button and click a detected patch.
+3. Confirm one case appears, front toward the camera. Check the PSU clears the board, the mounting rails and fans are visible, and no part appears in advance. The marker nearest the front fans is the GPU target. A second surface tap must leave one case. Tap a slot without a selection to check the prompt.
+4. Fit RAM. Pick GPU, tap the empty M.2 target and then the occupied RAM target. Both mistakes should leave the GPU selected at 1/3. Tap PCIe, then fit the SSD. Verify progress and visible models at 3/3.
+5. Tap **Power on**. Choose GPU or SSD first and check the explanation. Choose RAM, then try removing it before disconnecting power. It must stay in place. Choose **Shut down & unplug**. Tap the raised RAM to remove it. Confirm 2/3, a green marker, and unchanged GPU and SSD. Tap the green slot, confirm 3/3, and choose **Reconnect & test**. Expect **Startup passed**.
+6. Reset during assembly, while the RAM is removed, and after success. Repeat with **Remove All Objects**. All cases should allow a fresh placement. Check that tapping a control over a slot never installs a part.
+7. On iPhone, test readability above the home indicator, AR stability while moving around the case, and slot accuracy from above. Toggle Visualize Surfaces if the dots obscure the demo. Repeat on an ARCore phone when available. If placement fails, record the device, OS, camera permission, whether horizontal planes appear, and any Console or device logs. Camera video alone does not confirm plane detection.
 
-## Verification
+## Next iPhone build
 
-1. Select **DefaultSimulationEnvironment** under **Window > XR > AR Foundation > XR Environment**. Open the AR scene and enter Play Mode. Click **Continue**. For desktop mouse input in the Game view, enable **Window > Analysis > Input Debugger > Options > Simulate Touch Input From Mouse or Pen**. In the Game view, hold the right mouse button and look down at the floor. Wait for a dotted horizontal patch, then left-click it above the HUD to place the case. Turn toward the case to bring the three colored slots into view.
-2. Check that the HUD shows `0/3` and its part buttons are disabled before placement. After placement, tap a slot without selecting a component and check the feedback. Confirm a tap elsewhere on a plane creates no second case.
-3. Select RAM and tap the green DIMM slot. Select GPU, first tap the empty amber M.2 slot to check the wrong-slot message, then tap the occupied green slot to check the occupied-slot message. Tap the blue PCIe slot to install the GPU. Finish with M.2 SSD in the amber slot. Confirm that each correct install shows one part and increments the count, and that completion appears at `3/3`.
-4. Reset from the HUD during a partial assembly and from **Remove All Objects** after completion. Place a fresh case each time and inspect the Hierarchy for a single case, exactly one visual per installed part and visuals parented to their model anchors. Check that pressing a HUD control above a slot never installs a part.
-5. In **Window > General > Test Runner**, run the Edit Mode `GameplaySessionTests` and Play Mode `AssemblySceneTests`. The Play Mode test invokes the scene's placement event, buttons and XR select event directly. Use XR Simulation for the physical-style pointer path, plane detection, UI occlusion and layout checks.
+The existing workflow and previous release are unchanged. Re-running the previous job uses the previous export. After the checks above, create a fresh export.
 
-Unity 6000.6.11f1 compiled the project. Unity Test Runner passed 12 Edit Mode cases and one Play Mode scene test covering three placement/reset cycles. Desktop XR Simulation verified the welcome flow, tracked-plane placement, the one-case limit, real HUD and slot input, wrong and occupied slot feedback, visible installation of all three placeholders, 3/3 completion, reset and a fresh assembly. An Android device was unavailable over ADB, so physical-device testing remains pending. The 3D teammate owns the final assets and anchor alignment. The AR teammate owns device tracking verification and the Android build.
+1. In the iOS build profile verify that ARPCBuilder is first, Apple ARKit is enabled, camera permission text is present and Project Validation has no unresolved errors. Choose **Build** into a fresh folder such as `Builds/v2/iOS`. Keep the final folder name iOS for the workflow.
+2. From the project root in PowerShell, package the new export.
+
+```powershell
+if (-not (Test-Path 'Builds/v2/iOS/Unity-iPhone.xcodeproj/project.pbxproj')) {
+    throw 'The new Unity iOS export is missing.'
+}
+tar.exe -czf Builds/v2/iOS-Export.tar.gz -C Builds/v2 iOS
+if ($LASTEXITCODE -ne 0) { throw 'Archive creation failed.' }
+Get-Item Builds/v2/iOS-Export.tar.gz
+```
+
+3. Keep the archive and generated Builds folder out of source control. Review the changes and commit the tested source with its .meta files on the integration branch. Create a new private prerelease on that commit with an unused tag such as `ios-export-002`. Attach the new archive with the exact name `iOS-Export.tar.gz`.
+4. After the upload finishes, replace all three occurrences of `ios-export-001` in `.github/workflows/build-ios.yml` with the new tag. Review the change before pushing. The existing workflow runs when its file changes on `integration/ar-gameplay-models`. Check the included compute allowance first and retain the zero paid-spend limit.
+5. On success, use the newly attached IPA from the new release with the existing AltStore setup. Repeat the phone checks. For Android use the existing ARCore configuration and verify the enabled build scene on the device.
+
+## Short demo
+
+Show a real desk, place the case and walk around it. Demonstrate one incorrect slot, complete all three installs, and run the startup test. Explain how the DRAM warning guided the diagnosis. Disconnect simulated power, remove and reseat the RAM, show the passing result, and reset.

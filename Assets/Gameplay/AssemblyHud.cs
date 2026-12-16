@@ -9,196 +9,334 @@ namespace ArPcBuilder.Gameplay
         [SerializeField] private ArAssemblyController assembly;
         [SerializeField] private GameObject greetingPrompt;
 
-        private static readonly string[] Components =
-            { GameplaySession.Ram, GameplaySession.Gpu, GameplaySession.Ssd };
-        private static readonly Color[] ComponentColors =
-        {
-            new(0.24f, 0.88f, 0.64f),
-            new(0.41f, 0.73f, 1f),
-            new(1f, 0.76f, 0.35f)
-        };
+        private static readonly string[] Ids = { GameplaySession.Ram, GameplaySession.Gpu, GameplaySession.Ssd };
+        private static readonly string[] Names = { "RAM", "GPU", "M.2 SSD" };
+        private static readonly Color Mint = new Color32(85, 231, 195, 255);
+        private static readonly Color Amber = new Color32(255, 197, 100, 255);
+        private static readonly Color Ink = new Color32(14, 24, 35, 255);
+        private static readonly Color Slate = new Color32(50, 67, 85, 255);
+        private static readonly Color Muted = new Color32(190, 206, 219, 255);
+        private static readonly Color[] Accents = { Mint, new Color32(116, 190, 255, 255), Amber };
 
-        private readonly Button[] choices = new Button[3];
-        private readonly Text[] choiceLabels = new Text[3];
-        private Button resetButton;
-        private Text progress;
-        private Text selection;
-        private Text feedback;
-        private Font font;
+        private readonly Button[] parts = new Button[3];
+        private readonly Text[] labels = new Text[3];
+        private readonly Image[] segments = new Image[3];
+        private Button reset, power;
+        private Text progress, title, feedback, powerText, resetText;
         private RectTransform card;
+        private Font font;
+        private Sprite rounded;
+        private Texture2D corners;
 
         private void Awake()
         {
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            card = MakeRect("Assembly controls", transform, new Vector2(0.12f, 0),
-                new Vector2(0.88f, 0), new Vector2(0, 18), new Vector2(0, 140));
-            var background = card.gameObject.AddComponent<Image>();
-            background.color = new Color(0.07f, 0.10f, 0.15f, 0.94f);
-            background.raycastTarget = false;
-
-            progress = MakeText("Progress", card, 22, TextAnchor.MiddleLeft,
-                new Vector2(0.04f, 0.70f), new Vector2(0.32f, 0.97f));
-            selection = MakeText("Selection", card, 18, TextAnchor.MiddleRight,
-                new Vector2(0.32f, 0.70f), new Vector2(0.96f, 0.97f));
-            feedback = MakeText("Feedback", card, 18, TextAnchor.MiddleCenter,
-                new Vector2(0.04f, 0.05f), new Vector2(0.96f, 0.32f));
-
-            for (var index = 0; index < Components.Length; index++)
+            MakeCorners();
+            card = MakeRect("Assembly controls", transform, .5f, 0, .5f, 0);
+            card.pivot = new Vector2(.5f, 0);
+            Panel(card, new Color32(12, 22, 34, 248)).raycastTarget = true;
+            title = Label("Selection", card, 31, TextAnchor.MiddleLeft, .041f, .746f, .65f, .96f);
+            progress = Label("Progress", card, 24, TextAnchor.MiddleRight, .65f, .746f, .959f, .96f);
+            progress.color = Muted;
+            feedback = Label("Feedback", card, 26, TextAnchor.MiddleLeft, .041f, .435f, .966f, .713f);
+            feedback.fontStyle = FontStyle.Normal;
+            feedback.horizontalOverflow = HorizontalWrapMode.Wrap;
+            for (var i = 0; i < Ids.Length; i++)
             {
-                var componentId = Components[index];
-                var left = 0.04f + index * 0.235f;
-                var label = ComponentName(componentId);
-                choices[index] = MakeButton(Components[index], label, card, left, left + 0.22f,
-                    ComponentColors[index], out choiceLabels[index]);
-                choices[index].onClick.AddListener(() => assembly.SelectComponent(componentId));
+                var id = Ids[i];
+                var x = .04f + i * .235f;
+                parts[i] = Control(id, x, x + .217f, out labels[i]);
+                parts[i].onClick.AddListener(() => assembly.SelectComponent(id));
+                x = .042f + i * .31f;
+                segments[i] = Panel(MakeRect("Progress " + id, card, x, .716f, x + .296f, .737f), Slate);
             }
 
-            resetButton = MakeButton("Reset assembly", "Reset", card, 0.745f, 0.96f,
-                new Color(0.7f, 0.76f, 0.84f), out _);
-            resetButton.onClick.AddListener(assembly.ResetExperience);
-            UpdateVisibility();
-        }
-
-        private void LateUpdate() => UpdateVisibility();
-
-        private void UpdateVisibility()
-        {
-            var visible = greetingPrompt == null || !greetingPrompt.activeInHierarchy;
-            if (card.gameObject.activeSelf != visible)
-                card.gameObject.SetActive(visible);
+            reset = Control("Reset assembly", .745f, .96f, out resetText);
+            reset.onClick.AddListener(assembly.ResetExperience);
+            power = Control("Power action", .04f, .727f, out powerText);
+            power.onClick.AddListener(() =>
+            {
+                if (assembly.Stage == LessonStage.RemoveRam || assembly.Stage == LessonStage.ReinsertRam)
+                    ShowHint();
+                else
+                    assembly.PowerAction();
+            });
+            Layout();
         }
 
         private void OnEnable()
         {
-            assembly.Changed += OnGameplayChanged;
-            assembly.CaseChanged += OnCaseChanged;
-            OnCaseChanged();
+            assembly.Changed += OnChange;
+            assembly.CaseChanged += OnCase;
+            OnCase();
         }
 
         private void OnDisable()
         {
-            assembly.Changed -= OnGameplayChanged;
-            assembly.CaseChanged -= OnCaseChanged;
+            assembly.Changed -= OnChange;
+            assembly.CaseChanged -= OnCase;
         }
 
-        private void OnCaseChanged()
+        private void OnDestroy()
         {
+            if (rounded != null) Destroy(rounded);
+            if (corners != null) Destroy(corners);
+        }
+
+        private void LateUpdate() => Layout();
+
+        private void Layout()
+        {
+            var visible = greetingPrompt == null || !greetingPrompt.activeInHierarchy;
+            if (card.gameObject.activeSelf != visible) card.gameObject.SetActive(visible);
+            if (!visible || Screen.width <= 0 || Screen.height <= 0) return;
+
+            // Work in the existing canvas's units so the template keeps its own scaling.
+            var host = ((RectTransform)transform).rect;
+            var safe = Screen.safeArea;
+            if (safe.width < 1 || safe.height < 1) safe = new Rect(0, 0, Screen.width, Screen.height);
+            float sx = host.width / Screen.width, sy = host.height / Screen.height;
+            var width = Mathf.Min(safe.width * sx * .95f, 740);
+            var height = Mathf.Min(width * .394f, safe.height * sy * .32f);
+            if (assembly.CurrentCase == null) height *= .72f;
+            card.sizeDelta = new Vector2(width, height);
+            card.anchoredPosition = new Vector2(safe.center.x * sx - host.width * .5f, safe.yMin * sy + 10);
+        }
+
+        // Also called by the options menu. Hints never change the session.
+        public void ShowHint()
+        {
+            feedback.color = Mint;
+            if (assembly.CurrentCase == null)
+            {
+                feedback.text = "Move slowly over a well-lit desk. Tap a detected surface.";
+                return;
+            }
+            feedback.text = assembly.Stage switch
+            {
+                LessonStage.Diagnose => "DRAM means working memory. Select RAM below.",
+                LessonStage.Disconnect => "Use Shut down & unplug before touching the memory.",
+                LessonStage.RemoveRam => "Look beside the rear ports. Tap the long upright green stick.",
+                LessonStage.ReinsertRam => "Tap the long green strip near the rear ports, behind the CPU fan.",
+                LessonStage.Ready => "Select Power on to simulate the first startup.",
+                LessonStage.Retest => "Select Reconnect & test to check whether the fault is gone.",
+                LessonStage.Passed => "The loose memory is fixed. Build again for another try.",
+                _ => assembly.SelectedComponent switch
+                {
+                    GameplaySession.Ram => "The green DIMM slot is near the rear ports.",
+                    GameplaySession.Gpu => "The blue PCIe slot is beside the large front fans.",
+                    GameplaySession.Ssd => "The short amber M.2 slot is beside the CPU cooler.",
+                    _ => "Choose a remaining part. The matching slot will brighten."
+                }
+            };
+        }
+
+        private void OnCase()
+        {
+            Refresh();
             feedback.text = assembly.CanAssemble ? "Choose a component, then tap its matching slot." :
-                assembly.CurrentCase == null ? "" : "Assembly slots unavailable. Reset to try again.";
-            feedback.color = Color.white;
-            Refresh();
+                assembly.CurrentCase == null ? "Move slowly over a well-lit desk. Tap a detected surface." :
+                "Slots unavailable. Reset and place the case again.";
+            feedback.color = Muted;
         }
 
-        private void OnGameplayChanged(GameplayResult result)
+        private void OnChange(GameplayResult result)
         {
-            var component = ComponentName(result.ComponentId);
-            feedback.text = result.Outcome switch
-            {
-                GameplayOutcome.Selected => $"Tap a slot to install {component}.",
-                GameplayOutcome.Installed => $"{component} installed.",
-                GameplayOutcome.WrongSlot => $"Wrong slot. {component} goes in {SlotName(result.ExpectedSlotId)}.",
-                GameplayOutcome.AlreadyInstalled => $"{component} is already installed.",
-                GameplayOutcome.SlotOccupied => "That slot is already occupied.",
-                GameplayOutcome.NothingSelected when assembly.IsComplete => "Reset to build again.",
-                GameplayOutcome.NothingSelected => "Choose a component first.",
-                GameplayOutcome.UnknownComponent => "Unknown component.",
-                GameplayOutcome.CaseRequired => "Place the PC case first.",
-                _ => ""
-            };
-
-            feedback.color = result.Outcome switch
-            {
-                GameplayOutcome.Installed => new Color(0.63f, 1f, 0.79f),
-                GameplayOutcome.Selected or GameplayOutcome.Reset => Color.white,
-                _ => new Color(1f, 0.77f, 0.5f)
-            };
-
             Refresh();
+            if (assembly.Stage != LessonStage.Assemble)
+            {
+                if (result.Outcome == GameplayOutcome.WrongDiagnosis)
+                {
+                    feedback.color = Amber;
+                    feedback.text = result.ComponentId == GameplaySession.Gpu
+                        ? "The GPU handles graphics. Which part holds working memory?"
+                        : "The SSD stores files. Which part holds working memory?";
+                }
+                else if (result.Outcome == GameplayOutcome.WrongSlot)
+                {
+                    feedback.color = Amber;
+                    feedback.text = assembly.Stage == LessonStage.RemoveRam
+                        ? "Leave that part in place. Tap the raised RAM stick."
+                        : "Wrong slot. Tap the green DIMM slot to reseat RAM.";
+                }
+                return;
+            }
+            var name = PartName(result.ComponentId);
+            feedback.color = Amber;
+            switch (result.Outcome)
+            {
+                case GameplayOutcome.Selected:
+                    feedback.color = Color.white;
+                    feedback.text = result.ComponentId switch
+                    {
+                        GameplaySession.Ram => "Tap the green DIMM slot for working memory.",
+                        GameplaySession.Gpu => "Tap the blue PCIe x16 slot for graphics.",
+                        _ => "Tap the amber M.2 slot for storage."
+                    };
+                    break;
+                case GameplayOutcome.Installed:
+                    feedback.color = Mint;
+                    feedback.text = name + " installed. Choose the next part.";
+                    break;
+                case GameplayOutcome.WrongSlot:
+                    feedback.text = "Wrong slot. Try the " + SlotName(result.ExpectedSlotId) + ".";
+                    break;
+                case GameplayOutcome.SlotOccupied:
+                    feedback.text = "That slot is occupied. Tap the highlighted slot.";
+                    break;
+                case GameplayOutcome.AlreadyInstalled: feedback.text = name + " is already installed."; break;
+                case GameplayOutcome.NothingSelected: feedback.text = "Choose a component first."; break;
+                case GameplayOutcome.CaseRequired: feedback.text = "Place the case first."; break;
+                case GameplayOutcome.Reset: feedback.text = ""; break;
+                default: feedback.text = "Choose an available part."; break;
+            }
         }
 
         private void Refresh()
         {
+            var stage = assembly.Stage;
+            bool quiz = stage == LessonStage.Diagnose;
+            bool showParts = stage == LessonStage.Assemble || quiz;
+            bool done = stage == LessonStage.Passed;
             progress.text = $"{assembly.Progress}/{assembly.TotalComponents} installed";
-            selection.text = assembly.IsComplete ? "Assembly complete!" :
-                assembly.SelectedComponent == null ? "No selection" :
-                $"Selected: {ComponentName(assembly.SelectedComponent)}";
-
-            for (var index = 0; index < Components.Length; index++)
+            title.color = quiz ? Amber : done ? Mint : Color.white;
+            title.text = assembly.CurrentCase == null ? "Place the case" :
+                assembly.SelectedComponent == null ? "Assemble the PC" : "Fit the " + PartName(assembly.SelectedComponent);
+            for (var i = 0; i < Ids.Length; i++)
             {
-                var componentId = Components[index];
-                var installed = assembly.IsInstalled(componentId);
-                choices[index].interactable = assembly.CanAssemble && !installed;
-                choiceLabels[index].text = installed ? $"{ComponentName(componentId)} installed" : ComponentName(componentId);
+                var installed = assembly.IsInstalled(Ids[i]);
+                var selected = assembly.SelectedComponent == Ids[i];
+                segments[i].color = installed ? Accents[i] : Slate;
+                parts[i].gameObject.SetActive(showParts && assembly.CurrentCase != null);
+                parts[i].interactable = assembly.CanAssemble && (quiz || !installed);
+                var color = selected ? Color.white : Accents[i];
+                parts[i].image.color = parts[i].interactable ? color : Slate;
+                labels[i].color = parts[i].interactable ? Ink : Muted;
+                labels[i].text = installed && !quiz ? Names[i] + " OK" : Names[i];
             }
-
-            resetButton.interactable = assembly.CurrentCase != null;
+            reset.interactable = assembly.CurrentCase != null;
+            reset.gameObject.SetActive(reset.interactable);
+            reset.image.color = done ? Mint : Slate;
+            resetText.color = done ? Ink : Color.white;
+            resetText.text = done ? "Build again" : "Reset";
+            ((RectTransform)reset.transform).anchorMin = new Vector2(done ? .04f : .745f, .072f);
+            power.gameObject.SetActive(!showParts && !done);
+            bool hint = stage == LessonStage.RemoveRam || stage == LessonStage.ReinsertRam;
+            power.image.color = hint ? Slate : Mint;
+            powerText.color = hint ? Color.white : Ink;
+            feedback.rectTransform.anchorMin = new Vector2(.041f, assembly.CurrentCase == null ? .07f : .435f);
+            feedback.color = Muted;
+            switch (stage)
+            {
+                case LessonStage.Ready:
+                    Lesson("Assembly complete!", "All parts fitted. Run the simulated startup test.", "Power on");
+                    break;
+                case LessonStage.Diagnose:
+                    Lesson("Startup failed", "The DRAM light stays on. Which part should you check?", "");
+                    break;
+                case LessonStage.Disconnect:
+                    Lesson("Loose RAM", "Correct. One end is raised. Disconnect power before handling it.", "Shut down & unplug");
+                    break;
+                case LessonStage.RemoveRam:
+                    Lesson("Power disconnected", "Tap the raised RAM stick in the case to remove it.", "Show hint");
+                    break;
+                case LessonStage.ReinsertRam:
+                    Lesson("Reseat the RAM", "Tap the green DIMM slot to seat both ends evenly.", "Show hint");
+                    break;
+                case LessonStage.Retest:
+                    Lesson("RAM seated", "The module is level. Restore power and run the test again.", "Reconnect & test");
+                    break;
+                case LessonStage.Passed:
+                    Lesson("Startup passed", "Memory detected. Reseating the loose module fixed the fault.", "");
+                    break;
+            }
         }
 
-        private Button MakeButton(string objectName, string label, RectTransform parent,
-            float left, float right, Color color, out Text buttonLabel)
+        private void Lesson(string heading, string instruction, string action)
         {
-            var rect = MakeRect(objectName, parent, new Vector2(left, 0.35f),
-                new Vector2(right, 0.70f), Vector2.zero, Vector2.zero);
-            var background = rect.gameObject.AddComponent<Image>();
+            title.text = heading;
+            feedback.text = instruction;
+            powerText.text = action;
+        }
+
+        private static string PartName(string id) => id switch
+        {
+            GameplaySession.Ram => "RAM", GameplaySession.Gpu => "GPU", GameplaySession.Ssd => "M.2 SSD", _ => ""
+        };
+
+        private static string SlotName(string id) => id switch
+        {
+            GameplaySession.DimmSlot => "green DIMM slot",
+            GameplaySession.PcieSlot => "blue PCIe x16 slot",
+            _ => "amber M.2 slot"
+        };
+
+        private Button Control(string key, float left, float right, out Text text)
+        {
+            var rect = MakeRect(key, card, left, .072f, right, .411f);
+            var panel = Panel(rect, Slate);
+            panel.raycastTarget = true;
             var button = rect.gameObject.AddComponent<Button>();
-            button.targetGraphic = background;
+            button.targetGraphic = panel;
             var colors = button.colors;
-            colors.normalColor = color;
-            colors.highlightedColor = Color.Lerp(color, Color.white, 0.3f);
-            colors.selectedColor = colors.highlightedColor;
-            colors.pressedColor = color * new Color(0.75f, 0.75f, 0.75f, 1f);
-            colors.disabledColor = new Color(0.43f, 0.46f, 0.51f);
+            colors.pressedColor = new Color(.72f, .79f, .87f, 1);
+            colors.disabledColor = Color.white;
+            colors.selectedColor = Color.white;
             button.colors = colors;
-            buttonLabel = MakeText("Label", rect, 20, TextAnchor.MiddleCenter,
-                new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.97f));
-            buttonLabel.text = label;
-            buttonLabel.color = new Color(0.07f, 0.10f, 0.15f);
+            text = Label("Label", rect, 26, TextAnchor.MiddleCenter, .04f, .05f, .96f, .95f);
             return button;
         }
 
-        private Text MakeText(string name, RectTransform parent, int size, TextAnchor alignment,
-            Vector2 min, Vector2 max)
+        private Text Label(string key, Transform parent, int size, TextAnchor alignment,
+            float x0, float y0, float x1, float y1)
         {
-            var rect = MakeRect(name, parent, min, max, Vector2.zero, Vector2.zero);
-            var label = rect.gameObject.AddComponent<Text>();
+            var label = MakeRect(key, parent, x0, y0, x1, y1).gameObject.AddComponent<Text>();
             label.font = font;
+            label.fontStyle = FontStyle.Bold;
             label.fontSize = size;
             label.alignment = alignment;
-            label.color = Color.white;
             label.raycastTarget = false;
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = 10;
             label.resizeTextMaxSize = size;
+            label.supportRichText = false;
             return label;
         }
 
-        private static RectTransform MakeRect(string name, Transform parent, Vector2 min, Vector2 max,
-            Vector2 insetMin, Vector2 insetMax)
+        private Image Panel(RectTransform rect, Color color)
         {
-            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-            rect.SetParent(parent, false);
-            rect.anchorMin = min;
-            rect.anchorMax = max;
-            rect.offsetMin = insetMin;
-            rect.offsetMax = insetMax;
-            return rect;
+            var image = rect.gameObject.AddComponent<Image>();
+            image.sprite = rounded;
+            image.type = Image.Type.Sliced;
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
         }
 
-        private static string ComponentName(string componentId) => componentId switch
+        private void MakeCorners()
         {
-            GameplaySession.Ram => "RAM",
-            GameplaySession.Gpu => "GPU",
-            GameplaySession.Ssd => "M.2 SSD",
-            _ => ""
-        };
+            corners = new Texture2D(48, 48, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (var y = 0; y < 48; y++)
+            for (var x = 0; x < 48; x++)
+            {
+                var dx = Mathf.Max(0, Mathf.Abs(x - 23.5f) - 6);
+                var dy = Mathf.Max(0, Mathf.Abs(y - 23.5f) - 6);
+                var alpha = Mathf.Clamp01(18 - Mathf.Sqrt(dx * dx + dy * dy));
+                corners.SetPixel(x, y, new Color(1, 1, 1, alpha));
+            }
+            corners.Apply(false, true);
+            rounded = Sprite.Create(corners, new Rect(0, 0, 48, 48), new Vector2(.5f, .5f),
+                100, 0, SpriteMeshType.FullRect, new Vector4(19, 19, 19, 19));
+        }
 
-        private static string SlotName(string slotId) => slotId switch
+        private static RectTransform MakeRect(string key, Transform parent, float x0, float y0, float x1, float y1)
         {
-            GameplaySession.DimmSlot => "the green DIMM slot",
-            GameplaySession.PcieSlot => "the blue PCIe ×16 slot",
-            GameplaySession.M2Slot => "the amber M.2 slot",
-            _ => ""
-        };
+            var rect = new GameObject(key, typeof(RectTransform)).GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.anchorMin = new Vector2(x0, y0);
+            rect.anchorMax = new Vector2(x1, y1);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            return rect;
+        }
     }
 }

@@ -13,7 +13,20 @@ namespace ArPcBuilder.Gameplay
         NothingSelected,
         UnknownComponent,
         CaseRequired,
-        Reset
+        Reset,
+        StartupFault,
+        WrongDiagnosis,
+        DiagnosisCorrect,
+        PowerDisconnected,
+        RamRemoved,
+        RamReseated,
+        StartupPassed,
+        StepRequired
+    }
+
+    public enum LessonStage
+    {
+        Assemble, Ready, Diagnose, Disconnect, RemoveRam, ReinsertRam, Retest, Passed
     }
 
     public readonly struct GameplayResult
@@ -55,6 +68,7 @@ namespace ArPcBuilder.Gameplay
         public string SelectedComponent { get; private set; }
         public int Progress => installedComponents.Count;
         public int TotalComponents => ComponentSlots.Count;
+        public LessonStage Stage { get; private set; }
         public bool IsComplete => Progress == TotalComponents;
 
         public event Action<GameplayResult> Changed;
@@ -66,8 +80,20 @@ namespace ArPcBuilder.Gameplay
             if (componentId == null || !ComponentSlots.ContainsKey(componentId))
                 return Publish(new GameplayResult(GameplayOutcome.UnknownComponent, componentId));
 
+            if (Stage == LessonStage.Diagnose)
+            {
+                if (componentId != Ram)
+                    return Publish(new GameplayResult(GameplayOutcome.WrongDiagnosis, componentId));
+
+                Stage = LessonStage.Disconnect;
+                return Publish(new GameplayResult(GameplayOutcome.DiagnosisCorrect, Ram));
+            }
+
             if (IsInstalled(componentId))
                 return Publish(new GameplayResult(GameplayOutcome.AlreadyInstalled, componentId));
+
+            if (Stage != LessonStage.Assemble)
+                return Publish(new GameplayResult(GameplayOutcome.StepRequired));
 
             SelectedComponent = componentId;
             return Publish(new GameplayResult(GameplayOutcome.Selected, componentId));
@@ -75,6 +101,29 @@ namespace ArPcBuilder.Gameplay
 
         public GameplayResult InstallComponent(string slotId)
         {
+            // Only the DIMM slot accepts service taps. No power action can skip this step.
+            if (Stage == LessonStage.RemoveRam || Stage == LessonStage.ReinsertRam)
+            {
+                if (slotId != DimmSlot)
+                    return Publish(new GameplayResult(GameplayOutcome.WrongSlot, Ram, slotId, DimmSlot));
+
+                if (Stage == LessonStage.RemoveRam)
+                {
+                    installedComponents.Remove(Ram);
+                    occupiedSlots.Remove(DimmSlot);
+                    Stage = LessonStage.ReinsertRam;
+                    return Publish(new GameplayResult(GameplayOutcome.RamRemoved, Ram, DimmSlot));
+                }
+
+                installedComponents.Add(Ram);
+                occupiedSlots.Add(DimmSlot);
+                Stage = LessonStage.Retest;
+                return Publish(new GameplayResult(GameplayOutcome.RamReseated, Ram, DimmSlot));
+            }
+
+            if (Stage != LessonStage.Assemble)
+                return Publish(new GameplayResult(GameplayOutcome.StepRequired));
+
             var componentId = SelectedComponent;
             if (componentId == null)
                 return Publish(new GameplayResult(GameplayOutcome.NothingSelected, slotId: slotId));
@@ -89,11 +138,33 @@ namespace ArPcBuilder.Gameplay
             installedComponents.Add(componentId);
             occupiedSlots.Add(slotId);
             SelectedComponent = null;
+            if (IsComplete)
+                Stage = LessonStage.Ready;
             return Publish(new GameplayResult(GameplayOutcome.Installed, componentId, slotId));
+        }
+
+        // This is a scripted training fault, independent of the phone's hardware.
+        public GameplayResult PowerAction()
+        {
+            switch (Stage)
+            {
+                case LessonStage.Ready:
+                    Stage = LessonStage.Diagnose;
+                    return Publish(new GameplayResult(GameplayOutcome.StartupFault));
+                case LessonStage.Disconnect:
+                    Stage = LessonStage.RemoveRam;
+                    return Publish(new GameplayResult(GameplayOutcome.PowerDisconnected));
+                case LessonStage.Retest:
+                    Stage = LessonStage.Passed;
+                    return Publish(new GameplayResult(GameplayOutcome.StartupPassed));
+                default:
+                    return Publish(new GameplayResult(GameplayOutcome.StepRequired));
+            }
         }
 
         public void ResetSession()
         {
+            Stage = LessonStage.Assemble;
             installedComponents.Clear();
             occupiedSlots.Clear();
             SelectedComponent = null;

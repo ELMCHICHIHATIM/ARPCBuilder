@@ -42,6 +42,7 @@ namespace ArPcBuilder.Gameplay.Tests
             var ram = tray.Find(GameplaySession.Ram).GetComponent<Button>();
             var gpu = tray.Find(GameplaySession.Gpu).GetComponent<Button>();
             var ssd = tray.Find(GameplaySession.Ssd).GetComponent<Button>();
+            var power = tray.Find("Power action").GetComponent<Button>();
             var reset = tray.Find("Reset assembly").GetComponent<Button>();
             var progress = tray.Find("Progress").GetComponent<Text>();
             var feedback = tray.Find("Feedback").GetComponent<Text>();
@@ -105,7 +106,7 @@ namespace ArPcBuilder.Gameplay.Tests
                 Tap(pcie);
                 Assert.That(progress.text, Is.EqualTo("2/3 installed"));
 
-                if (run == 1)
+                if (run > 0)
                 {
                     ssd.onClick.Invoke();
                     Tap(m2);
@@ -113,6 +114,46 @@ namespace ArPcBuilder.Gameplay.Tests
                     Assert.That(progress.text, Is.EqualTo("3/3 installed"));
                     Assert.That(selection.text, Is.EqualTo("Assembly complete!"));
                     Assert.That(m2.InstalledVisual.transform.parent, Is.SameAs(m2.ModelAnchor));
+                    foreach (var filter in placedCase.GetComponentsInChildren<MeshFilter>())
+                        Assert.That(filter.sharedMesh, Is.Not.Null, filter.name);
+                    Assert.That(power.gameObject.activeInHierarchy, Is.True);
+                    power.onClick.Invoke();
+                    var indicator = dimm.transform.Find("DRAM indicator").GetComponent<MeshRenderer>();
+                    Assert.That(indicator.enabled, Is.True);
+                    Assert.That(assembly.Stage, Is.EqualTo(LessonStage.Diagnose));
+                    Assert.That(gpu.interactable && ram.interactable && ssd.interactable, Is.True);
+                    gpu.onClick.Invoke();
+                    Assert.That(feedback.text, Does.Contain("graphics"));
+                    Assert.That(assembly.Stage, Is.EqualTo(LessonStage.Diagnose));
+                    ram.onClick.Invoke();
+                    Assert.That(dimm.InstalledVisual.transform.localPosition.z, Is.GreaterThan(0));
+                    Tap(dimm);
+                    Assert.That(dimm.InstalledVisual, Is.Not.Null);
+                    power.onClick.Invoke();
+                    Assert.That(indicator.enabled, Is.False);
+                    Tap(pcie);
+                    Assert.That(pcie.InstalledVisual, Is.Not.Null);
+                    Tap(dimm);
+                    Assert.That(assembly.Stage, Is.EqualTo(LessonStage.ReinsertRam));
+                    Assert.That(dimm.InstalledVisual, Is.Null);
+                    Assert.That(dimm.transform.Find("Slot marker").GetComponent<MeshRenderer>().enabled, Is.True);
+                    Assert.That(assembly.Progress, Is.EqualTo(2));
+                    yield return null;
+                    if (run == 2)
+                    {
+                        power.onClick.Invoke(); // The same control offers a hint during service.
+                        Assert.That(assembly.Stage, Is.EqualTo(LessonStage.ReinsertRam));
+                        Tap(dimm);
+                        Assert.That(assembly.Stage, Is.EqualTo(LessonStage.Retest));
+                        Assert.That(dimm.ModelAnchor.childCount, Is.EqualTo(1));
+                        Assert.That(dimm.InstalledVisual.transform.localRotation, Is.EqualTo(Quaternion.identity));
+                        Assert.That(dimm.InstalledVisual.transform.localPosition, Is.EqualTo(Vector3.zero));
+                        Assert.That(assembly.Progress, Is.EqualTo(3));
+                        power.onClick.Invoke();
+                        Assert.That(assembly.Stage, Is.EqualTo(LessonStage.Passed));
+                        Assert.That(selection.text, Is.EqualTo("Startup passed"));
+                        Assert.That(indicator.enabled, Is.True);
+                    }
                 }
 
                 reset.onClick.Invoke();
@@ -120,7 +161,8 @@ namespace ArPcBuilder.Gameplay.Tests
                 Assert.That(assembly.CanAssemble, Is.False);
                 Assert.That(assembly.SelectedComponent, Is.Null);
                 Assert.That(progress.text, Is.EqualTo("0/3 installed"));
-                Assert.That(feedback.text, Is.Empty);
+                Assert.That(feedback.text, Does.Contain("desk"));
+                Assert.That(assembly.Stage, Is.EqualTo(LessonStage.Assemble));
                 Assert.That(trigger.enabled, Is.True);
                 yield return null;
                 Assert.That(placedCase == null, Is.True);

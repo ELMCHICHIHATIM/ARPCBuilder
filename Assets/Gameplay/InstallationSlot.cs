@@ -13,6 +13,7 @@ namespace ArPcBuilder.Gameplay
         [SerializeField] private Transform modelAnchor;
         [SerializeField] private GameObject modelPrefab;
         [SerializeField] private MeshRenderer marker;
+        [SerializeField] private MeshRenderer dramIndicator;
         [SerializeField] private Vector3 placeholderSize = new(0.13f, 0.035f, 0.022f);
         [SerializeField] private Color slotColor = Color.cyan;
 
@@ -30,14 +31,40 @@ namespace ArPcBuilder.Gameplay
             interactable = GetComponent<XRSimpleInteractable>();
             if (interactable == null)
                 interactable = gameObject.AddComponent<XRSimpleInteractable>();
-            if (marker != null)
-                Tint(marker, slotColor * new Color(0.55f, 0.55f, 0.55f, 1f));
+            SetFocus(true, false);
         }
 
         private void OnEnable() => interactable.selectEntered.AddListener(OnSelectEntered);
         private void OnDisable() => interactable.selectEntered.RemoveListener(OnSelectEntered);
 
         private void OnSelectEntered(SelectEnterEventArgs args) => Tapped?.Invoke(this);
+
+        internal void SetFocus(bool showAll, bool focused)
+        {
+            if (marker == null || !marker.enabled)
+                return;
+            var brightness = focused ? 1f : showAll ? 0.76f : 0.28f;
+            Tint(marker, slotColor * new Color(brightness, brightness, brightness, 1));
+        }
+
+        internal void SetDiagnosticLight(LessonStage stage)
+        {
+            if (dramIndicator == null)
+                return;
+            var fault = stage == LessonStage.Diagnose || stage == LessonStage.Disconnect;
+            dramIndicator.enabled = fault || stage == LessonStage.Passed;
+            if (dramIndicator.enabled)
+                Tint(dramIndicator, fault ? new Color(1, 0.12f, 0.03f) : slotColor);
+        }
+
+        internal void ShowLooseMemory()
+        {
+            if (installedVisual == null)
+                return;
+            // This model's DIMM anchor has local +Z pointing up from the board.
+            installedVisual.transform.SetLocalPositionAndRotation(
+                new Vector3(0, 0, 0.006f), Quaternion.Euler(0, 5, 0));
+        }
 
         internal void ShowInstalledModel()
         {
