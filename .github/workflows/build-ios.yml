@@ -1,0 +1,92 @@
+name: Build iPhone IPA
+
+on:
+  push:
+    branches:
+      - integration/ar-gameplay-models
+    paths:
+      - .github/workflows/build-ios.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-export-002
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      EXPORT_TAG: ios-export-002
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Verify Xcode
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Download and prepare Unity export
+        run: |
+          set -euo pipefail
+          mkdir export
+          gh release download "$EXPORT_TAG" --pattern iOS-Export.tar.gz --dir export
+          tar -xzf export/iOS-Export.tar.gz -C export
+          test -f export/iOS/Unity-iPhone.xcodeproj/project.pbxproj
+          test -f export/iOS/Info.plist
+          # Windows archives can lose executable permissions on Unity's build tools.
+          chmod -R u+x export/iOS
+          test -f "export/iOS/Il2CppOutputProject/IL2CPP/build/deploy_$(uname -m)/il2cpp"
+
+      - name: Compile unsigned iPhone application
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project export/iOS/Unity-iPhone.xcodeproj \
+            -scheme Unity-iPhone \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/DerivedData" \
+            -jobs 3 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY= \
+            ENABLE_USER_SCRIPT_SANDBOXING=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build 2>&1 | tee xcode-build.log | xcbeautify
+
+      - name: Package IPA and attach to release
+        run: |
+          set -euo pipefail
+          app="$PWD/DerivedData/Build/Products/Release-iphoneos/ARPCBuilder.app"
+          test -d "$app"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
+          test -f "$app/$executable"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$app/Info.plist"
+          lipo -info "$app/$executable"
+          mkdir -p package/Payload
+          ditto "$app" package/Payload/ARPCBuilder.app
+          ipa="$PWD/ARPCBuilder-unsigned-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.ipa"
+          ditto -c -k --keepParent package/Payload "$ipa"
+          unzip -tq "$ipa"
+          gh release upload "$EXPORT_TAG" "$ipa"
+          echo 'Download the unsigned IPA from the ios-export-002 release and sign it with AltStore Classic.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attach compilation log on failure
+        if: failure()
+        run: |
+          set -euo pipefail
+          if [ -f xcode-build.log ]; then
+            log="xcode-build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.log"
+            cp xcode-build.log "$log"
+            gh release upload "$EXPORT_TAG" "$log"
+          fi
