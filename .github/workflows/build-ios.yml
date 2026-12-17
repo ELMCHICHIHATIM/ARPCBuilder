@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ios-export-001
+  group: ios-export-002
   cancel-in-progress: false
 
 jobs:
@@ -22,7 +22,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      EXPORT_TAG: ios-export-001
+      EXPORT_TAG: ios-export-002
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     defaults:
       run:
@@ -79,7 +79,7 @@ jobs:
           ditto -c -k --keepParent package/Payload "$ipa"
           unzip -tq "$ipa"
           gh release upload "$EXPORT_TAG" "$ipa"
-          echo 'Download the unsigned IPA from the ios-export-001 release and sign it with AltStore Classic.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Download the unsigned IPA from the ios-export-002 release and sign it with AltStore Classic.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Attach compilation log on failure
         if: failure()
